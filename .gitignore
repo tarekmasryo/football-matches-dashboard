@@ -1,0 +1,40 @@
+__pycache__/
+.ipynb_checkpoints/
+*.py[cod]
+.Python
+
+# Virtual envs
+env/
+venv/
+.venv/
+ENV/
+.env
+.env.*
+
+# Streamlit secrets
+.streamlit/secrets.toml
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage*
+htmlcov/
+
+# Local data (keep folder, ignore files)
+data/**
+!data/
+!data/**/
+!data/**/README.md
+
+# Outputs (optional)
+artifacts/**
+!artifacts/
+!artifacts/**/
+!artifacts/**/README.md

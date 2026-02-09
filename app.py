@@ -1,8 +1,13 @@
 # app.py
-import streamlit as st
-import pandas as pd
+import io
+import os
+import time
+from pathlib import Path
+
 import numpy as np
+import pandas as pd
 import plotly.express as px
+import streamlit as st
 
 # ==== Optional AgGrid (graceful fallback)
 AGGRID_OK = True
@@ -14,12 +19,27 @@ except Exception:
 st.set_page_config(page_title="Football Matches 2024/2025 — Dashboard", layout="wide")
 
 # ======================
-# Constants / Data Source (fixed, remote)
+# Data source (default URL + secrets/env overrides)
 # ======================
-DATA_URL = (
+DEFAULT_DATA_URL = (
     "https://raw.githubusercontent.com/tarekmasryo/Football-Matches-Results-2024-2025-season/"
     "main/data/football_matches_2024_2025.csv"
 )
+
+
+def get_cfg(key: str, default=None):
+    """Read config from Streamlit secrets first, then environment variables."""
+    try:
+        if key in st.secrets:
+            return st.secrets.get(key, default)
+    except Exception:
+        pass
+    return os.getenv(key, default)
+
+
+DATA_URL = get_cfg("DATA_URL", DEFAULT_DATA_URL)
+DATA_PATH = get_cfg("DATA_PATH", None)
+
 
 # ======================
 # Utilities / URL State (compat new/old APIs)
@@ -31,6 +51,7 @@ def get_qp():
     except Exception:
         # Legacy fallback
         return st.experimental_get_query_params()
+
 
 def set_qp(**kwargs):
     # Streamlit >=1.32 (mutable mapping)
@@ -54,13 +75,12 @@ def set_qp(**kwargs):
                 cur[k] = v
         st.experimental_set_query_params(**cur)
 
+
 # =========
 # Load Data (with timeout/retries + dtype normalization)
 # =========
 @st.cache_data(show_spinner=False, ttl=3600)
 def load_data(path_or_buffer):
-    import io, time
-
     def _postprocess_df(df):
         for c in ["fulltime_home", "fulltime_away", "total_goals", "home_points", "away_points"]:
             if c in df.columns:
@@ -83,6 +103,9 @@ def load_data(path_or_buffer):
     # Uploaded file-like object
     if not isinstance(path_or_buffer, str):
         return _postprocess_df(pd.read_csv(path_or_buffer))
+    # Local file path
+    if isinstance(path_or_buffer, str) and Path(path_or_buffer).exists():
+        return _postprocess_df(pd.read_csv(path_or_buffer))
 
     # Remote URL with timeout & retries
     url = path_or_buffer
@@ -92,6 +115,7 @@ def load_data(path_or_buffer):
             # Prefer requests if available (for headers/timeout)
             try:
                 import requests
+
                 resp = requests.get(url, timeout=10, headers={"User-Agent": "streamlit-app"})
                 resp.raise_for_status()
                 return _read_csv_from_bytes(resp.content)
@@ -106,18 +130,56 @@ def load_data(path_or_buffer):
     st.error(f"Failed to fetch dataset from URL after {tries} tries.\n{last_err}")
     st.stop()
 
+
 # ==================
 # Sidebar — Data Source (Upload or Default)
 # ==================
 st.sidebar.header("📥 Data")
 uploaded_file = st.sidebar.file_uploader("Upload your CSV (same schema)", type="csv")
 
+# Choose data source (Upload → Local path → URL)
+source_label = None
+source_obj = None
+
+if uploaded_file is not None:
+    source_label = "uploaded file"
+    source_obj = uploaded_file
+elif DATA_PATH:
+    p = Path(str(DATA_PATH))
+    if p.exists():
+        source_label = f"local file: {p.as_posix()}"
+        source_obj = str(p)
+    else:
+        source_label = f"URL (DATA_PATH not found: {p.as_posix()})"
+        source_obj = DATA_URL
+else:
+    source_label = "URL"
+    source_obj = DATA_URL
+
 with st.sidebar:
     status_placeholder = st.empty()
-    status_placeholder.info("Fetching data..." if uploaded_file is None else "Reading uploaded data...")
+    status_placeholder.info(f"Loading data from {source_label}...")
 
-df = load_data(uploaded_file if uploaded_file is not None else DATA_URL)
-status_placeholder.success("Data loaded")
+df = load_data(source_obj)
+status_placeholder.success(f"Data loaded ({source_label})")
+
+# Basic schema guard (helps with wrong uploads)
+REQUIRED_COLS = [
+    "competition_name",
+    "home_team",
+    "away_team",
+    "fulltime_home",
+    "fulltime_away",
+    "match_outcome",
+    "date_utc",
+]
+missing = [c for c in REQUIRED_COLS if c not in df.columns]
+if missing:
+    st.error(
+        "Dataset schema mismatch. The dashboard expects the football matches schema. "
+        f"Missing columns: {', '.join(missing)}"
+    )
+    st.stop()
 
 # ==================
 # Sidebar — Filters
@@ -125,7 +187,11 @@ status_placeholder.success("Data loaded")
 st.sidebar.header("⚙️ Filters")
 
 # League filter
-leagues = sorted(df["competition_name"].dropna().unique().tolist()) if "competition_name" in df.columns else []
+leagues = (
+    sorted(df["competition_name"].dropna().unique().tolist())
+    if "competition_name" in df.columns
+    else []
+)
 default_leagues = leagues.copy()
 qp = get_qp()
 if "lg" in qp and leagues:
@@ -203,8 +269,12 @@ if "date_utc" in df_f.columns:
 # Save state to URL (shareable view)
 set_qp(
     lg="|".join(selected_leagues) if selected_leagues else None,
-    ds=str(dr[0]) if (min_date is not None and max_date is not None and isinstance(dr, tuple) and len(dr) == 2) else None,
-    de=str(dr[1]) if (min_date is not None and max_date is not None and isinstance(dr, tuple) and len(dr) == 2) else None,
+    ds=str(dr[0])
+    if (min_date is not None and max_date is not None and isinstance(dr, tuple) and len(dr) == 2)
+    else None,
+    de=str(dr[1])
+    if (min_date is not None and max_date is not None and isinstance(dr, tuple) and len(dr) == 2)
+    else None,
 )
 
 # Empty state guard
@@ -212,13 +282,22 @@ if df_f.empty:
     st.warning("No matches for current filters. Try expanding leagues/teams/date range.")
     st.stop()
 
+
 # ====================
 # Helper Calculations
 # ====================
 def add_team_perspective(df_):
     cols = [
-        "competition_name","matchday","date_utc","home_team","away_team",
-        "fulltime_home","fulltime_away","match_outcome","home_points","away_points",
+        "competition_name",
+        "matchday",
+        "date_utc",
+        "home_team",
+        "away_team",
+        "fulltime_home",
+        "fulltime_away",
+        "match_outcome",
+        "home_points",
+        "away_points",
     ]
     home = df_[cols].copy()
 
@@ -235,7 +314,9 @@ def add_team_perspective(df_):
     home["venue"] = "Home"
     for c in ["gf", "ga", "points"]:
         home[c] = pd.to_numeric(home[c], errors="coerce").fillna(0)
-    home["result"] = np.where(home["gf"] > home["ga"], "W", np.where(home["gf"] < home["ga"], "L", "D"))
+    home["result"] = np.where(
+        home["gf"] > home["ga"], "W", np.where(home["gf"] < home["ga"], "L", "D")
+    )
 
     away = home.copy()
     away[["team", "opponent", "gf", "ga", "points"]] = df_[
@@ -244,11 +325,14 @@ def add_team_perspective(df_):
     for c in ["gf", "ga", "points"]:
         away[c] = pd.to_numeric(away[c], errors="coerce").fillna(0)
     away["venue"] = "Away"
-    away["result"] = np.where(away["gf"] > away["ga"], "W", np.where(away["gf"] < away["ga"], "L", "D"))
+    away["result"] = np.where(
+        away["gf"] > away["ga"], "W", np.where(away["gf"] < away["ga"], "L", "D")
+    )
 
     long_df = pd.concat([home, away], ignore_index=True)
     long_df["gd"] = long_df["gf"] - long_df["ga"]
     return long_df
+
 
 def compute_standings(df_):
     long_df = add_team_perspective(df_)
@@ -264,9 +348,12 @@ def compute_standings(df_):
     )
     for c in ["MP", "W", "D", "L", "GF", "GA", "GD", "PTS"]:
         g[c] = pd.to_numeric(g[c], errors="coerce").fillna(0)
-    g = g.sort_values(["competition_name", "PTS", "GD", "GF"], ascending=[True, False, False, False])
+    g = g.sort_values(
+        ["competition_name", "PTS", "GD", "GF"], ascending=[True, False, False, False]
+    )
     g["Rank"] = g.groupby("competition_name").cumcount() + 1
     return g[["competition_name", "Rank", "team", "MP", "W", "D", "L", "GF", "GA", "GD", "PTS"]]
+
 
 def team_form(df_, team, n=5):
     long_df = add_team_perspective(df_)
@@ -274,12 +361,16 @@ def team_form(df_, team, n=5):
     last = t.tail(n)
     return last[["date_utc", "opponent", "venue", "gf", "ga", "result", "points"]]
 
+
 def head_to_head_matrix(df_):
     long_df = add_team_perspective(df_)
     wins = long_df.copy()
     wins["win"] = (wins["result"] == "W").astype(int)
-    mat = wins.pivot_table(index="team", columns="opponent", values="win", aggfunc="sum", fill_value=0)
+    mat = wins.pivot_table(
+        index="team", columns="opponent", values="win", aggfunc="sum", fill_value=0
+    )
     return mat
+
 
 # =========
 # KPIs Row
@@ -305,13 +396,15 @@ c3.metric("Avg Goals/Match", avg_goals)
 # =======
 # TABS UI
 # =======
-tab1, tab2, tab3, tab4, tab5 = st.tabs([
-    "🔎 Overview",
-    "🏆 Standings",
-    "🧭 Team Explorer",
-    "🤝 Head-to-Head",
-    "📋 Matches",
-])
+tab1, tab2, tab3, tab4, tab5 = st.tabs(
+    [
+        "🔎 Overview",
+        "🏆 Standings",
+        "🧭 Team Explorer",
+        "🤝 Head-to-Head",
+        "📋 Matches",
+    ]
+)
 
 # -------------
 # Tab 1: Overview
@@ -321,7 +414,13 @@ with tab1:
     with colA:
         if "competition_name" in df_f.columns and "total_goals" in df_f.columns:
             gb_ = df_f.groupby("competition_name", as_index=False)["total_goals"].sum()
-            fig1 = px.bar(gb_, x="competition_name", y="total_goals", title="Goals by League", text="total_goals")
+            fig1 = px.bar(
+                gb_,
+                x="competition_name",
+                y="total_goals",
+                title="Goals by League",
+                text="total_goals",
+            )
             fig1.update_traces(textposition="outside")
             st.plotly_chart(fig1, use_container_width=True)
     with colB:
@@ -333,7 +432,9 @@ with tab1:
                 .reset_index(name="count")
             )
             if not pie_df.empty:
-                fig2 = px.pie(pie_df, names="result", values="count", title="Result Distribution (Finished)")
+                fig2 = px.pie(
+                    pie_df, names="result", values="count", title="Result Distribution (Finished)"
+                )
                 st.plotly_chart(fig2, use_container_width=True)
 
     colC, colD = st.columns([1, 1])
@@ -342,7 +443,9 @@ with tab1:
             df_t = df_f.copy()
             df_t["date_only"] = df_t["date_utc"].dt.date
             tl = df_t.groupby("date_only", as_index=False)["total_goals"].sum()
-            fig3 = px.line(tl, x="date_only", y="total_goals", title="Goals Timeline (by Date, UTC)")
+            fig3 = px.line(
+                tl, x="date_only", y="total_goals", title="Goals Timeline (by Date, UTC)"
+            )
             st.plotly_chart(fig3, use_container_width=True)
     with colD:
         if {"matchday", "competition_name", "total_goals"}.issubset(df_f.columns):
@@ -364,7 +467,13 @@ with tab1:
 
     if "total_goals" in df_f.columns:
         st.subheader("Goals per Match — Distribution")
-        fig5 = px.histogram(df_f, x="total_goals", nbins=10, marginal="rug", title="Histogram: Total Goals per Match")
+        fig5 = px.histogram(
+            df_f,
+            x="total_goals",
+            nbins=10,
+            marginal="rug",
+            title="Histogram: Total Goals per Match",
+        )
         st.plotly_chart(fig5, use_container_width=True)
 
 # ---------------
@@ -444,7 +553,9 @@ with tab3:
             st.plotly_chart(figA, use_container_width=True)
         with cR:
             top_def = agg.sort_values("GA/Match").head(10)
-            figB = px.bar(top_def, x="team", y="GA/Match", title="Best 10 Defenses (GA/Match, lower better)")
+            figB = px.bar(
+                top_def, x="team", y="GA/Match", title="Best 10 Defenses (GA/Match, lower better)"
+            )
             st.plotly_chart(figB, use_container_width=True)
 
 # -------------------
@@ -464,14 +575,19 @@ with tab4:
         if h2h.empty:
             st.warning("No head-to-head matches under current filters.")
         else:
+
             def count_results(df_, a, b):
                 ah = df_["home_team"] == a
                 aa = df_["away_team"] == a
-                a_wins = int(((ah) & (df_["fulltime_home"] > df_["fulltime_away"])).sum() +
-                             ((aa) & (df_["fulltime_away"] > df_["fulltime_home"])).sum())
-                b_wins = int(((ah) & (df_["fulltime_home"] < df_["fulltime_away"])).sum() +
-                             ((aa) & (df_["fulltime_away"] < df_["fulltime_home"])).sum())
-                draws  = int((df_["fulltime_home"] == df_["fulltime_away"]).sum())
+                a_wins = int(
+                    ((ah) & (df_["fulltime_home"] > df_["fulltime_away"])).sum()
+                    + ((aa) & (df_["fulltime_away"] > df_["fulltime_home"])).sum()
+                )
+                b_wins = int(
+                    ((ah) & (df_["fulltime_home"] < df_["fulltime_away"])).sum()
+                    + ((aa) & (df_["fulltime_away"] < df_["fulltime_home"])).sum()
+                )
+                draws = int((df_["fulltime_home"] == df_["fulltime_away"]).sum())
                 ga = int(((ah) * df_["fulltime_home"] + (aa) * df_["fulltime_away"]).sum())
                 gb = int(((ah) * df_["fulltime_away"] + (aa) * df_["fulltime_home"]).sum())
                 return a_wins, draws, b_wins, ga, gb
@@ -502,11 +618,20 @@ with tab4:
 
             st.subheader("Head-to-Head Matches")
             cols = [
-                "date_utc","competition_name","home_team","fulltime_home","fulltime_away",
-                "away_team","matchday","stage","status",
+                "date_utc",
+                "competition_name",
+                "home_team",
+                "fulltime_home",
+                "fulltime_away",
+                "away_team",
+                "matchday",
+                "stage",
+                "status",
             ]
             show_cols = [c for c in cols if c in h2h.columns]
-            st.dataframe(h2h[show_cols].sort_values("date_utc"), use_container_width=True, hide_index=True)
+            st.dataframe(
+                h2h[show_cols].sort_values("date_utc"), use_container_width=True, hide_index=True
+            )
 
 # --------------
 # Tab 5: Matches (Ag-Grid + in-tab filters & better UX)
@@ -515,24 +640,44 @@ with tab5:
     st.caption("Filtered matches below. Use sidebar to slice.")
 
     cols_order = [
-        "date_utc","competition_name","matchday","home_team",
-        "fulltime_home","fulltime_away","away_team",
-        "match_outcome","stage","status","total_goals",
+        "date_utc",
+        "competition_name",
+        "matchday",
+        "home_team",
+        "fulltime_home",
+        "fulltime_away",
+        "away_team",
+        "match_outcome",
+        "stage",
+        "status",
+        "total_goals",
     ]
-    show_cols = [c for c in cols_order if c in df_f.columns] + [c for c in df_f.columns if c not in cols_order]
+    show_cols = [c for c in cols_order if c in df_f.columns] + [
+        c for c in df_f.columns if c not in cols_order
+    ]
     df_matches = df_f[show_cols].copy()
 
     if "date_utc" in df_matches.columns:
         df_matches.insert(0, "date_str_utc", df_matches["date_utc"].dt.strftime("%Y-%m-%d %H:%M"))
 
     # In-tab refiners
-    comp_opts = sorted(df_f["competition_name"].dropna().unique().tolist()) if "competition_name" in df_f.columns else []
+    comp_opts = (
+        sorted(df_f["competition_name"].dropna().unique().tolist())
+        if "competition_name" in df_f.columns
+        else []
+    )
     comp_sel = st.multiselect("Competition(s) (refine this table)", comp_opts, default=comp_opts)
 
-    status_opts = sorted(df_f["status"].dropna().unique().tolist()) if "status" in df_f.columns else []
+    status_opts = (
+        sorted(df_f["status"].dropna().unique().tolist()) if "status" in df_f.columns else []
+    )
     status_sel = st.multiselect("Status (refine)", status_opts, default=status_opts)
 
-    outcome_opts = sorted(df_f["match_outcome"].dropna().unique().tolist()) if "match_outcome" in df_f.columns else []
+    outcome_opts = (
+        sorted(df_f["match_outcome"].dropna().unique().tolist())
+        if "match_outcome" in df_f.columns
+        else []
+    )
     outcome_sel = st.multiselect("Result/Outcome (refine)", outcome_opts, default=outcome_opts)
 
     q = st.text_input("Quick filter (search in table)", "")
@@ -549,7 +694,12 @@ with tab5:
         gb.configure_pagination(paginationAutoPageSize=True)
         gb.configure_side_bar()
         gb.configure_default_column(
-            editable=False, groupable=True, filter=True, sortable=True, resizable=True, floatingFilter=True,
+            editable=False,
+            groupable=True,
+            filter=True,
+            sortable=True,
+            resizable=True,
+            floatingFilter=True,
         )
         if "date_utc" in df_matches.columns:
             gb.configure_column("date_utc", hide=True)
@@ -573,11 +723,17 @@ with tab5:
             allow_unsafe_jscode=True,
         )
 
-        df_visible = pd.DataFrame(grid_resp["data"]) if isinstance(grid_resp, dict) and "data" in grid_resp else df_matches
+        df_visible = (
+            pd.DataFrame(grid_resp["data"])
+            if isinstance(grid_resp, dict) and "data" in grid_resp
+            else df_matches
+        )
         csv_matches = df_visible.to_csv(index=False).encode("utf-8")
     else:
         st.info("AgGrid not available on this environment — falling back to Streamlit table.")
         st.dataframe(df_matches, use_container_width=True, hide_index=True)
         csv_matches = df_matches.to_csv(index=False).encode("utf-8")
 
-    st.download_button("⬇️ Download Filtered Matches CSV", csv_matches, "filtered_matches.csv", "text/csv")
+    st.download_button(
+        "⬇️ Download Filtered Matches CSV", csv_matches, "filtered_matches.csv", "text/csv"
+    )
