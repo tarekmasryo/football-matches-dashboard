@@ -1,9 +1,13 @@
-# ⚽ Football Matches 2024/2025 — Streamlit Dashboard
+# ⚽ Football Matches 2024/2025 — Interactive Dashboard
 
-[![Streamlit](https://img.shields.io/badge/Powered%20by-Streamlit-FF4B4B)](https://streamlit.io/)
+[![Streamlit](https://img.shields.io/badge/Built%20with-Streamlit-FF4B4B)](https://streamlit.io/)
+[![Python](https://img.shields.io/badge/Python-3.11%2B-blue)](#)
+[![Dashboard](https://img.shields.io/badge/Project-Decision%20Dashboard-success)](#)
 [![Made by Tarek Masryo](https://img.shields.io/badge/Made%20by-Tarek%20Masryo-blue)](https://github.com/tarekmasryo)
 
-Interactive dashboard built with **Streamlit, Plotly, and Ag-Grid** to explore football match results across major leagues and UCL.
+A clean Streamlit dashboard for exploring **2024/2025 football match results** across major European competitions.
+
+The goal is simple: turn a static football results dataset into an interactive analysis tool for match trends, standings, team form, head-to-head comparisons, and filtered match exploration.
 
 ---
 
@@ -13,92 +17,108 @@ Interactive dashboard built with **Streamlit, Plotly, and Ag-Grid** to explore f
 
 ---
 
-## 📌 Overview
+## 📌 What this dashboard answers
 
-Dataset source:
-- [Football Matches 2024/2025 CSV (raw)](https://raw.githubusercontent.com/tarekmasryo/Football-Matches-Results-2024-2025-season/main/data/football_matches_2024_2025.csv)
+- 🏟️ Which competitions and teams are driving the most goals?
+- ⚽ How do scoring patterns change by league, matchday, and date?
+- 🏆 What do the standings look like using consistent points logic?
+- 🧭 How does a selected team perform in recent matches?
+- 🤝 How do two clubs compare head-to-head?
+- 📋 Can we quickly filter, inspect, and export match-level records?
 
-What you can do:
-- 🏟️ 1,900+ matches from Premier League, La Liga, Serie A, Bundesliga, Ligue 1, and UEFA Champions League
-- ⚽ KPIs: matches, goals, average goals per match
-- 📊 Standings auto-calculated (PTS → GD → GF)
-- 🔎 Filters by league, team, stage, match status, and date range
-- 🤝 Head-to-Head explorer for any two clubs
+---
+
+## ✅ Key Features
+
+- 📥 **Reliable local-first data loading** with optional `DATA_PATH` / `DATA_URL` overrides
+- 🔎 **Global filters** for league, stage, status, team, and date range
+- 📊 **KPI overview** for matches, goals, and average goals per match
+- 🏆 **Auto-generated standings** ranked by Points → Goal Difference → Goals For
+- 🧭 **Team Explorer** with recent form, attacking rate, and defensive rate
+- 🤝 **Head-to-Head comparison** for any two teams in the filtered data
+- 📋 **Interactive matches table** with Ag-Grid and Streamlit fallback
+- ⬇️ **CSV export** for standings and filtered match views
+- 🛡️ **Schema guardrails** to fail fast on wrong uploads or malformed data
 
 ---
 
 ## 📊 Dashboard Preview
 
-### Overview (KPIs + Charts)
+### Overview
 ![Overview](assets/overview.png)
 
-### Standings Table
+### Standings
 ![Standings](assets/standings.png)
 
 ### Team Explorer
-![Teams](assets/team_explorer.png)
+![Team Explorer](assets/team_explorer.png)
 
 ### Head-to-Head
 ![Head-to-Head](assets/head_to_head.png)
 
-### Matches Table (Ag-Grid)
+### Matches Table
 ![Matches](assets/matches.png)
 
 ---
 
-## 🔑 Features
-
-- **Filters**: league, stage, match status, team, date range
-- **KPIs**: matches, total goals, avg goals per match
-- **Visuals**: bar charts, pie charts, timelines, histograms
-- **Standings**: auto-ranked by Points, GD, GF
-- **Team Explorer**: last 5 matches, attack & defense rankings
-- **Head-to-Head**: compare two clubs (results, goals, timeline)
-- **Ag-Grid Table**: sortable, filterable, downloadable (fallback if Ag-Grid is unavailable)
-
----
-
-## 📁 Repo layout
+## 📁 Repository Layout
 
 ```text
 .
 ├── app.py
+├── README.md
+├── CASE_STUDY.md
+├── CHANGELOG.md
+├── LICENSE
 ├── requirements.txt
 ├── requirements-dev.txt
 ├── pyproject.toml
+├── .github/
+│   └── workflows/
+│       └── safe-ci.yml
 ├── .streamlit/
 │   ├── config.toml
 │   └── secrets.toml.example
 ├── data/
 │   └── raw/
-│       └── README.md
+│       ├── README.md
+│       └── football_matches_2024_2025.csv
 ├── artifacts/
 │   └── README.md
 └── assets/
-    └── ...
+    ├── football_dashboard.gif
+    ├── overview.png
+    ├── standings.png
+    ├── team_explorer.png
+    ├── head_to_head.png
+    └── matches.png
 ```
 
 ---
 
-## ⚙️ Data configuration
+## ⚙️ Data Configuration
 
-By default, the dashboard loads the remote CSV.
+The dashboard loads the bundled CSV first:
 
-You can override the data source using one of:
-- `DATA_URL` (remote CSV)
-- `DATA_PATH` (local CSV path)
+```text
+data/raw/football_matches_2024_2025.csv
+```
 
-Create a local secrets file (do **not** commit it):
+You can override the source through Streamlit secrets or environment variables:
 
 ```toml
 # .streamlit/secrets.toml
-DATA_URL = "https://raw.githubusercontent.com/tarekmasryo/Football-Matches-Results-2024-2025-season/main/data/football_matches_2024_2025.csv"
-# DATA_PATH = "data/raw/football_matches_2024_2025.csv"
+DATA_PATH = "data/raw/football_matches_2024_2025.csv"
+
+# Optional remote override
+# DATA_URL = "https://raw.githubusercontent.com/tarekmasryo/football-matches-dataset/main/data/football_matches_2024_2025.csv"
 ```
+
+You can also upload a compatible CSV directly from the sidebar.
 
 ---
 
-## 🚀 Run locally
+## 🚀 Run Locally
 
 ```bash
 git clone https://github.com/tarekmasryo/football-matches-dashboard.git
@@ -114,32 +134,40 @@ streamlit run app.py
 
 ---
 
-## ✅ Optional quality checks
+## ✅ Quality Checks
 
-These checks do **not** run the app:
+These checks do not run the Streamlit app. They validate formatting, linting, and syntax.
 
 ```bash
 pip install -r requirements-dev.txt
+ruff format . --check
 ruff check .
+python -m compileall app.py
 ```
 
 ---
 
 ## ☁️ Deploy on Streamlit Cloud
 
-- Push the repo to GitHub
-- In Streamlit Cloud, set `DATA_URL` / `DATA_PATH` in **Secrets**
-- Deploy
+1. Push this repository to GitHub.
+2. Create a new Streamlit Cloud app from the repo.
+3. Set the entry point to:
+
+```text
+app.py
+```
+
+No secret is required for the default local dataset. Use `DATA_PATH` or `DATA_URL` only if you want to override the bundled CSV.
 
 ---
 
 ## 🧾 Case Study
 
-See **CASE_STUDY.md** for the project story, decisions, and takeaways.
+Read the project write-up in [`CASE_STUDY.md`](CASE_STUDY.md).
 
 ---
 
-## Related repositories
+## 🔗 Related Repositories
 
 - 📂 [Football Matches Dataset](https://github.com/tarekmasryo/football-matches-dataset)
 - 🔍 [Football Matches EDA](https://github.com/tarekmasryo/football-matches-eda)
@@ -148,5 +176,6 @@ See **CASE_STUDY.md** for the project story, decisions, and takeaways.
 
 ## 📄 License
 
-Code: Apache-2.0 (see `LICENSE`).  
-Data: see the dataset source for license details.
+Code: Apache-2.0. See [`LICENSE`](LICENSE).
+
+Data: see the dataset source/repository for dataset licensing details.

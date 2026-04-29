@@ -27,11 +27,14 @@ Thumbs.db
 .coverage*
 htmlcov/
 
-# Local data (keep folder, ignore files)
+# Data policy
+# Keep the canonical lightweight dashboard CSV in Git.
+# Ignore any additional local/raw data drops.
 data/**
 !data/
 !data/**/
 !data/**/README.md
+!data/raw/football_matches_2024_2025.csv
 
 # Outputs (optional)
 artifacts/**

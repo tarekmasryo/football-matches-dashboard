@@ -19,10 +19,12 @@ except Exception:
 st.set_page_config(page_title="Football Matches 2024/2025 — Dashboard", layout="wide")
 
 # ======================
-# Data source (default URL + secrets/env overrides)
+# Data source (local-first with URL fallback)
 # ======================
+DATA_FILE = "football_matches_2024_2025.csv"
+DEFAULT_DATA_PATH = Path("data/raw") / DATA_FILE
 DEFAULT_DATA_URL = (
-    "https://raw.githubusercontent.com/tarekmasryo/Football-Matches-Results-2024-2025-season/"
+    "https://raw.githubusercontent.com/tarekmasryo/football-matches-dataset/"
     "main/data/football_matches_2024_2025.csv"
 )
 
@@ -38,7 +40,7 @@ def get_cfg(key: str, default=None):
 
 
 DATA_URL = get_cfg("DATA_URL", DEFAULT_DATA_URL)
-DATA_PATH = get_cfg("DATA_PATH", None)
+DATA_PATH = get_cfg("DATA_PATH", str(DEFAULT_DATA_PATH))
 
 
 # ======================
@@ -525,8 +527,8 @@ with tab3:
 
         st.dataframe(
             form_df.rename(columns={"date_utc": "date"})
-            .style.applymap(lambda v: "font-weight:700;" if v in ["W", "D", "L"] else "")
-            .applymap(color_result, subset=["result"]),
+            .style.map(lambda v: "font-weight:700;" if v in ["W", "D", "L"] else "")
+            .map(color_result, subset=["result"]),
             use_container_width=True,
             hide_index=True,
         )

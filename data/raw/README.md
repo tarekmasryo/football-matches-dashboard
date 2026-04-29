@@ -1,9 +1,12 @@
-# Local dataset (optional)
+# Local dataset
 
-Place the CSV file here for local runs (recommended filename):
+This folder contains the canonical lightweight CSV used by the dashboard:
 
 - `football_matches_2024_2025.csv`
 
-Then set `DATA_PATH` in `.streamlit/secrets.toml` or as an environment variable.
+The app loads this local file first so the dashboard works reliably on GitHub/Streamlit Cloud without depending on a remote CSV request.
 
-This folder is intended for local use and should not contain large datasets in Git.
+You can still override the data source with Streamlit secrets or environment variables:
+
+- `DATA_PATH` for a local CSV path
+- `DATA_URL` for a remote CSV URL
