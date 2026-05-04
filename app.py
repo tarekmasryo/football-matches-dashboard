@@ -9,6 +9,15 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
+from football_dashboard.analytics import (
+    add_team_perspective,
+    compute_standings,
+    count_head_to_head_results,
+    filter_head_to_head_matches,
+    missing_required_columns,
+    team_form,
+)
+
 # ==== Optional AgGrid (graceful fallback)
 AGGRID_OK = True
 try:
@@ -166,16 +175,7 @@ df = load_data(source_obj)
 status_placeholder.success(f"Data loaded ({source_label})")
 
 # Basic schema guard (helps with wrong uploads)
-REQUIRED_COLS = [
-    "competition_name",
-    "home_team",
-    "away_team",
-    "fulltime_home",
-    "fulltime_away",
-    "match_outcome",
-    "date_utc",
-]
-missing = [c for c in REQUIRED_COLS if c not in df.columns]
+missing = missing_required_columns(df)
 if missing:
     st.error(
         "Dataset schema mismatch. The dashboard expects the football matches schema. "
@@ -283,95 +283,6 @@ set_qp(
 if df_f.empty:
     st.warning("No matches for current filters. Try expanding leagues/teams/date range.")
     st.stop()
-
-
-# ====================
-# Helper Calculations
-# ====================
-def add_team_perspective(df_):
-    cols = [
-        "competition_name",
-        "matchday",
-        "date_utc",
-        "home_team",
-        "away_team",
-        "fulltime_home",
-        "fulltime_away",
-        "match_outcome",
-        "home_points",
-        "away_points",
-    ]
-    home = df_[cols].copy()
-
-    home.rename(
-        columns={
-            "home_team": "team",
-            "away_team": "opponent",
-            "fulltime_home": "gf",
-            "fulltime_away": "ga",
-            "home_points": "points",
-        },
-        inplace=True,
-    )
-    home["venue"] = "Home"
-    for c in ["gf", "ga", "points"]:
-        home[c] = pd.to_numeric(home[c], errors="coerce").fillna(0)
-    home["result"] = np.where(
-        home["gf"] > home["ga"], "W", np.where(home["gf"] < home["ga"], "L", "D")
-    )
-
-    away = home.copy()
-    away[["team", "opponent", "gf", "ga", "points"]] = df_[
-        ["away_team", "home_team", "fulltime_away", "fulltime_home", "away_points"]
-    ].to_numpy()
-    for c in ["gf", "ga", "points"]:
-        away[c] = pd.to_numeric(away[c], errors="coerce").fillna(0)
-    away["venue"] = "Away"
-    away["result"] = np.where(
-        away["gf"] > away["ga"], "W", np.where(away["gf"] < away["ga"], "L", "D")
-    )
-
-    long_df = pd.concat([home, away], ignore_index=True)
-    long_df["gd"] = long_df["gf"] - long_df["ga"]
-    return long_df
-
-
-def compute_standings(df_):
-    long_df = add_team_perspective(df_)
-    g = long_df.groupby(["competition_name", "team"], as_index=False).agg(
-        MP=("team", "count"),
-        W=("result", lambda x: (x == "W").sum()),
-        D=("result", lambda x: (x == "D").sum()),
-        L=("result", lambda x: (x == "L").sum()),
-        GF=("gf", "sum"),
-        GA=("ga", "sum"),
-        GD=("gd", "sum"),
-        PTS=("points", "sum"),
-    )
-    for c in ["MP", "W", "D", "L", "GF", "GA", "GD", "PTS"]:
-        g[c] = pd.to_numeric(g[c], errors="coerce").fillna(0)
-    g = g.sort_values(
-        ["competition_name", "PTS", "GD", "GF"], ascending=[True, False, False, False]
-    )
-    g["Rank"] = g.groupby("competition_name").cumcount() + 1
-    return g[["competition_name", "Rank", "team", "MP", "W", "D", "L", "GF", "GA", "GD", "PTS"]]
-
-
-def team_form(df_, team, n=5):
-    long_df = add_team_perspective(df_)
-    t = long_df[long_df["team"] == team].sort_values("date_utc")
-    last = t.tail(n)
-    return last[["date_utc", "opponent", "venue", "gf", "ga", "result", "points"]]
-
-
-def head_to_head_matrix(df_):
-    long_df = add_team_perspective(df_)
-    wins = long_df.copy()
-    wins["win"] = (wins["result"] == "W").astype(int)
-    mat = wins.pivot_table(
-        index="team", columns="opponent", values="win", aggfunc="sum", fill_value=0
-    )
-    return mat
 
 
 # =========
@@ -570,31 +481,16 @@ with tab4:
     if t1 == t2:
         st.info("Pick two different teams to compare.")
     else:
-        h2h = df_f[
-            ((df_f["home_team"] == t1) & (df_f["away_team"] == t2))
-            | ((df_f["home_team"] == t2) & (df_f["away_team"] == t1))
-        ].copy()
+        h2h = filter_head_to_head_matches(df_f, t1, t2)
         if h2h.empty:
             st.warning("No head-to-head matches under current filters.")
         else:
-
-            def count_results(df_, a, b):
-                ah = df_["home_team"] == a
-                aa = df_["away_team"] == a
-                a_wins = int(
-                    ((ah) & (df_["fulltime_home"] > df_["fulltime_away"])).sum()
-                    + ((aa) & (df_["fulltime_away"] > df_["fulltime_home"])).sum()
-                )
-                b_wins = int(
-                    ((ah) & (df_["fulltime_home"] < df_["fulltime_away"])).sum()
-                    + ((aa) & (df_["fulltime_away"] < df_["fulltime_home"])).sum()
-                )
-                draws = int((df_["fulltime_home"] == df_["fulltime_away"]).sum())
-                ga = int(((ah) * df_["fulltime_home"] + (aa) * df_["fulltime_away"]).sum())
-                gb = int(((ah) * df_["fulltime_away"] + (aa) * df_["fulltime_home"]).sum())
-                return a_wins, draws, b_wins, ga, gb
-
-            aW, D, bW, GA, GB = count_results(h2h, t1, t2)
+            h2h_counts = count_head_to_head_results(df_f, t1, t2)
+            aW = h2h_counts["team_a_wins"]
+            D = h2h_counts["draws"]
+            bW = h2h_counts["team_b_wins"]
+            GA = h2h_counts["team_a_goals"]
+            GB = h2h_counts["team_b_goals"]
             c1, c2, c3 = st.columns(3)
             c1.metric(f"{t1} Wins", aW)
             c2.metric("Draws", D)

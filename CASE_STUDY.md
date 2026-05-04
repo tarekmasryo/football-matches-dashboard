@@ -21,6 +21,7 @@ This dashboard turns the 2024/2025 match dataset into an interactive tool for fa
 - **Ag-Grid** for a richer table experience, with a Streamlit fallback.
 - **Local-first data loading** so the app works reliably without depending on a remote CSV request.
 - **Schema guardrails** to stop early when uploaded or remote data does not match the expected football matches schema.
+- **Reusable analytics layer** for tested standings, form, and head-to-head calculations.
 
 ## Key Product Decisions
 
@@ -83,4 +84,4 @@ A production version would add automated data refresh, stronger validation, moni
 - Add rolling team form metrics over the last N matches.
 - Add downloadable chart snapshots.
 - Add validation summaries for missing values, duplicates, and schema drift.
-- Add lightweight tests for core standings logic.
+- Add rolling team form metrics over configurable match windows.

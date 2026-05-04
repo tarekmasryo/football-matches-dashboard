@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-05-04
+
+- Extracted core football analytics into a reusable `football_dashboard.analytics` package.
+- Added schema validation for all columns required by standings and team-level calculations.
+- Added pytest coverage for standings, team perspective, form, schema gaps, and head-to-head logic.
+- Updated CI to run compile checks and unit tests across Python 3.11 and 3.12.
+- Switched the README preview to the static overview image and compressed the animated walkthrough asset.
+
 ## 2026-04-29
 
 - Switched the dashboard to local-first data loading using the bundled canonical CSV.
