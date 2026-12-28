@@ -91,6 +91,18 @@ def test_compute_standings_points_goal_difference_and_rank() -> None:
     assert team_b["Rank"] == 2
 
 
+def test_compute_standings_leaves_out_knockout_rounds() -> None:
+    df = sample_matches()
+    df["stage"] = ["LEAGUE_STAGE", "LAST_16", "LEAGUE_STAGE"]
+
+    table = compute_standings(df)
+
+    team_a = table[(table["competition_name"] == "League A") & (table["team"] == "Team A")].iloc[0]
+    assert team_a["MP"] == 1
+    assert team_a["PTS"] == 3
+    assert compute_standings(df[df["stage"] == "LAST_16"]).empty
+
+
 def test_team_form_returns_latest_matches_only() -> None:
     form = team_form(sample_matches(), "Team A", n=1)
 

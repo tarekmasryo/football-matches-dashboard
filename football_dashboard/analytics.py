@@ -34,6 +34,15 @@ TEAM_PERSPECTIVE_COLUMNS: tuple[str, ...] = (
 )
 
 
+KNOCKOUT_STAGES: tuple[str, ...] = (
+    "PLAYOFFS",
+    "LAST_16",
+    "QUARTER_FINALS",
+    "SEMI_FINALS",
+    "FINAL",
+)
+
+
 def missing_required_columns(df: pd.DataFrame) -> list[str]:
     """Return required football match schema columns missing from a DataFrame."""
     return [column for column in REQUIRED_COLUMNS if column not in df.columns]
@@ -80,7 +89,12 @@ def add_team_perspective(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def compute_standings(df: pd.DataFrame) -> pd.DataFrame:
-    """Compute league standings ranked by points, goal difference, then goals for."""
+    """Compute league standings ranked by points, goal difference, then goals for.
+
+    Knockout rounds do not award table points, so they are left out.
+    """
+    if "stage" in df.columns:
+        df = df[~df["stage"].isin(KNOCKOUT_STAGES)]
     long_df = add_team_perspective(df)
     standings = long_df.groupby(["competition_name", "team"], as_index=False).agg(
         MP=("team", "count"),
