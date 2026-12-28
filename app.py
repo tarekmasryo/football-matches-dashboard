@@ -33,7 +33,7 @@ st.set_page_config(page_title="Football Matches 2024/2025 — Dashboard", layout
 DATA_FILE = "football_matches_2024_2025.csv"
 DEFAULT_DATA_PATH = Path("data/raw") / DATA_FILE
 DEFAULT_DATA_URL = (
-    "https://raw.githubusercontent.com/tarekmasryo/football-matches-dataset/"
+    "https://raw.githubusercontent.com/tarekmasryo/football-matches-2025-dataset/"
     "main/data/football_matches_2024_2025.csv"
 )
 
