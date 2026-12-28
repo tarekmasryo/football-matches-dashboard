@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-28
+
+- Retook the overview, team explorer, and walkthrough images with the corrected Champions League scores.
+- Pointed dataset links to the current repository name and removed a link that was not publicly available.
+- Updated pytest to 9.0.3 to pick up a security fix.
+
 ## 2026-05-04
 
 - Extracted core football analytics into a reusable `football_dashboard.analytics` package.

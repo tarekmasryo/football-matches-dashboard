@@ -119,7 +119,7 @@ You can override the data source through Streamlit secrets or environment variab
 DATA_PATH = "data/raw/football_matches_2024_2025.csv"
 
 # Optional remote override
-# DATA_URL = "https://raw.githubusercontent.com/tarekmasryo/football-matches-dataset/main/data/football_matches_2024_2025.csv"
+# DATA_URL = "https://raw.githubusercontent.com/tarekmasryo/football-matches-2025-dataset/main/data/football_matches_2024_2025.csv"
 ```
 
 You can also upload a compatible CSV directly from the sidebar.
@@ -191,8 +191,7 @@ Read the project write-up in [`CASE_STUDY.md`](CASE_STUDY.md).
 
 ## 🔗 Related Repositories
 
-- 📂 [Football Matches Dataset](https://github.com/tarekmasryo/football-matches-dataset)
-- 🔍 [Football Matches EDA](https://github.com/tarekmasryo/football-matches-eda)
+- 📂 [Football Matches Dataset](https://github.com/tarekmasryo/football-matches-2025-dataset)
 
 ---
 
